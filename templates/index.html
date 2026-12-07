@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokyo Fare Tracker</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --surface: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e2dd;
+    --eco: #2f6fb3; --pe: #b2562b; --good: #1f7a4a; --good-bg: #e3f3ea; --neutral: #8a6a12;
+    --neutral-bg: #fbf1d6; --bad: #a3302a; --bad-bg: #f9e1df; --none-bg: #eeedea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --surface: #1d1d20; --text: #ececee; --muted: #9c9ca3; --line: #2e2e33;
+      --eco: #6ea8e6; --pe: #e48b5f; --good: #6fd3a0; --good-bg: #173326; --neutral: #e6c46a;
+      --neutral-bg: #3a3118; --bad: #f08a83; --bad-bg: #3d1d1b; --none-bg: #2a2a2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .banner { background: var(--neutral-bg); color: var(--neutral); border-radius: 10px;
+            padding: 12px 16px; margin-bottom: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .card, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .panel { margin-top: 16px; }
+  .cabin { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .price { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 2px;
+           font-variant-numeric: tabular-nums; }
+  .detail { color: var(--muted); font-size: 13px; }
+  .pill { display: inline-block; margin-top: 12px; padding: 5px 11px; border-radius: 999px;
+          font-size: 13px; font-weight: 600; }
+  .pill.good { background: var(--good-bg); color: var(--good); }
+  .pill.neutral { background: var(--neutral-bg); color: var(--neutral); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.none { background: var(--none-bg); color: var(--muted); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 14px 0 0; font-size: 13px; }
+  dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .up { color: var(--bad); } .down { color: var(--good); }
+  .chart-wrap { position: relative; height: 300px; }
+  .chart-wrap.small { height: 180px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num { text-align: right; } th.num { text-align: right; }
+  a { color: var(--eco); }
+  .warn { color: var(--bad); }
+  footer { color: var(--muted); font-size: 12px; margin-top: 20px; line-height: 1.7; }
+  .empty { color: var(--muted); padding: 24px 0; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Halifax → Tokyo</h1>
+  <p class="sub" id="sub"></p>
+  <div id="banner"></div>
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <h2>Best known round-trip fare (CAD)</h2>
+    <div class="chart-wrap"><canvas id="history"></canvas></div>
+    <p class="detail">Shaded bands: Google's "typical" price range for the searched dates.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Cost to upgrade to premium economy</h2>
+    <div class="chart-wrap small"><canvas id="upgrade"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <h2>Current best options by date</h2>
+    <div class="table-wrap"><table id="options"></table></div>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const DATA = /*__DATA__*/null;
+const money = v => v == null ? "—" : "$" + Math.round(v).toLocaleString("en-CA");
+const hrs = m => m == null ? "—" : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+const fmtDate = s => new Date(s + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const COLORS = { economy: css("--eco"), premium_economy: css("--pe") };
+
+const r = DATA.route;
+document.getElementById("sub").textContent =
+  `${r.origin} → ${r.destinations.join("/")} · ${r.airlines.join(" or ")} · ≤${r.max_hours}h total, no US connections · ` +
+  `departing ${fmtDate(r.window[0])} – ${fmtDate(r.window[1])}, ${r.trip_lengths.join("/")} night trips`;
+
+const anyFares = DATA.cabins.some(c => c.best);
+const last = DATA.runs.last;
+if (!anyFares) {
+  const msg = last && last.status === "not_on_sale"
+    ? "No flights returned yet. Airlines open sales about 11 months out, so fall 2027 dates should appear between October and December 2026. The tracker keeps checking daily."
+    : last ? `No compliant fares recorded yet (last run: ${last.status}${last.note ? " — " + last.note : ""}).`
+    : "The tracker hasn't run yet.";
+  document.getElementById("banner").innerHTML = `<div class="banner">${esc(msg)}</div>`;
+}
+
+document.getElementById("cards").innerHTML = DATA.cabins.map(c => {
+  const b = c.best;
+  const ch = c.change7;
+  const chTxt = ch == null ? "—" : ch === 0 ? "no change" :
+    `<span class="${ch > 0 ? "up" : "down"}">${ch > 0 ? "▲" : "▼"} ${money(Math.abs(ch))}</span>`;
+  return `<div class="card">
+    <div class="cabin"><span class="dot" style="background:${COLORS[c.key]}"></span>${esc(c.label)}</div>
+    <div class="price">${money(b && b.price_cad)}</div>
+    <div class="detail">${b ? `${fmtDate(b.depart_date)} → ${fmtDate(b.return_date)} · ${esc(b.route)} · ${hrs(b.total_minutes)}` : "No fares yet"}</div>
+    <span class="pill ${c.signal.tone}">${esc(c.signal.text)}</span>
+    <dl>
+      <dt>All-time low</dt><dd>${c.atl ? `${money(c.atl.price_cad)} <span class="detail">on ${esc(c.atl.day)}</span>` : "—"}</dd>
+      <dt>Google says</dt><dd>${c.level ? esc(c.level) : "—"}${c.typical && c.typical[0] ? ` <span class="detail">(typical ${money(c.typical[0])}–${money(c.typical[1])})</span>` : ""}</dd>
+      <dt>Last 7 days</dt><dd>${chTxt}</dd>
+      <dt>Legroom</dt><dd>${b && b.legroom ? esc(b.legroom) : "—"}</dd>
+      <dt>Return leg</dt><dd>${b ? (b.return_verified === 1 ? `✓ ${esc(b.return_route)} · ${hrs(b.return_minutes)}` : "not checked yet") : "—"}</dd>
+    </dl>
+    ${b && b.search_url ? `<div class="detail" style="margin-top:10px"><a href="${esc(b.search_url)}" target="_blank" rel="noopener">Open in Google Flights</a></div>` : ""}
+  </div>`;
+}).join("");
+
+// History chart
+const days = [...new Set(DATA.cabins.flatMap(c =>
+  [...Object.keys(DATA.series[c.key].best), ...Object.keys(DATA.series[c.key].typical)]))].sort();
+const alpha = (hex, a) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+};
+const gridColor = css("--line"), tick = css("--muted");
+const baseOpts = {
+  responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+  scales: {
+    x: { grid: { display: false }, ticks: { color: tick, maxTicksLimit: 8 } },
+    y: { grid: { color: gridColor }, ticks: { color: tick, callback: v => money(v) } },
+  },
+  plugins: {
+    legend: { labels: { color: tick, filter: i => !i.text.startsWith("_") } },
+    tooltip: { filter: i => !i.dataset.label.startsWith("_"),
+               callbacks: { label: i => `${i.dataset.label}: ${money(i.parsed.y)}` } },
+  },
+};
+if (window.Chart && days.length) {
+  const ds = [];
+  DATA.cabins.forEach(c => {
+    const s = DATA.series[c.key], col = COLORS[c.key];
+    ds.push({ label: "_lo_" + c.key, data: days.map(d => s.typical[d]?.[0] ?? null),
+              borderWidth: 0, pointRadius: 0, spanGaps: true, fill: false });
+    ds.push({ label: "_hi_" + c.key, data: days.map(d => s.typical[d]?.[1] ?? null),
+              borderWidth: 0, pointRadius: 0, spanGaps: true, fill: "-1", backgroundColor: alpha(col, 0.10) });
+    ds.push({ label: c.label, data: days.map(d => s.best[d] ?? null), borderColor: col,
+              backgroundColor: col, borderWidth: 2, pointRadius: days.length > 40 ? 0 : 2, spanGaps: true, tension: 0.2 });
+  });
+  new Chart(document.getElementById("history"), { type: "line", data: { labels: days, datasets: ds }, options: baseOpts });
+
+  const eco = DATA.series.economy?.best || {}, pe = DATA.series.premium_economy?.best || {};
+  const up = days.map(d => eco[d] != null && pe[d] != null ? pe[d] - eco[d] : null);
+  new Chart(document.getElementById("upgrade"), {
+    type: "line",
+    data: { labels: days, datasets: [{ label: "Premium economy minus economy", data: up, borderColor: COLORS.premium_economy,
+            backgroundColor: alpha(COLORS.premium_economy, 0.12), fill: true, borderWidth: 2, pointRadius: 0, spanGaps: true }] },
+    options: { ...baseOpts, plugins: { ...baseOpts.plugins, tooltip: { callbacks: { label: i => {
+      const d = days[i.dataIndex]; return `+${money(i.parsed.y)} (${Math.round(i.parsed.y / eco[d] * 100)}% more)`;
+    } } } } },
+  });
+} else {
+  document.querySelectorAll(".chart-wrap").forEach(el => el.innerHTML = '<div class="empty">No history yet</div>');
+}
+
+// Options table
+const cell = o => o ? `${money(o.price_cad)}${o.return_verified === 0 ? ' <span class="warn" title="No compliant return">⚠</span>' : ""}` : "—";
+const route = o => o ? `${esc(o.route)} <span class="detail">${hrs(o.total_minutes)}</span>` : "";
+document.getElementById("options").innerHTML = DATA.table.length ? `
+  <thead><tr><th>Depart</th><th>Return</th><th class="num">Economy</th><th>Economy route</th>
+  <th class="num">Premium econ.</th><th>Premium route</th><th>Checked</th><th></th></tr></thead>
+  <tbody>${DATA.table.map(row => {
+    const e = row.economy, p = row.premium_economy, any = e || p;
+    return `<tr><td>${fmtDate(row.depart)}</td><td>${fmtDate(row.return)}</td>
+      <td class="num">${cell(e)}</td><td>${route(e)}</td><td class="num">${cell(p)}</td><td>${route(p)}</td>
+      <td class="detail">${esc(any.ts.slice(0, 10))}</td>
+      <td>${any.search_url ? `<a href="${esc(any.search_url)}" target="_blank" rel="noopener">Flights</a>` : ""}</td></tr>`;
+  }).join("")}</tbody>` : '<tr><td class="empty">No options yet</td></tr>';
+
+const rr = DATA.runs;
+document.getElementById("footer").innerHTML = [
+  last ? `Last run ${esc(new Date(last.ts).toLocaleString("en-CA"))}: ${esc(last.status)}${last.note ? " — " + esc(last.note) : ""}` : "No runs yet",
+  `SerpApi calls this month: ${rr.calls_month} of ${rr.budget} budget · ${rr.pairs_tracked} date pairs with recent prices`,
+  rr.first_ts ? `Tracking since ${esc(rr.first_ts.slice(0, 10))} · page built ${esc(new Date(DATA.generated).toLocaleString("en-CA"))}` : "",
+  "Prices are round-trip totals per person in CAD, from Google Flights via SerpApi. Paid legroom seats (AC Preferred, WestJet Extended Comfort) aren't included.",
+].filter(Boolean).join("<br>");
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+.env
+*.db
+*.log
+site/*.html
+__pycache__/
+.venv/

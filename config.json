@@ -1,0 +1,25 @@
+{
+  "origin": "YHZ",
+  "destinations": ["HND", "NRT"],
+  "airlines": {"AC": "Air Canada", "WS": "WestJet"},
+
+  "depart_from": "2027-09-15",
+  "depart_to": "2027-10-31",
+  "depart_step_days": 3,
+  "trip_lengths_days": [12, 14, 16],
+
+  "cabins": {"economy": 1, "premium_economy": 2},
+  "max_total_minutes": 1440,
+  "exclude_connections": ["ORD", "SEA", "SFO", "LAX", "JFK", "EWR", "DFW", "IAH", "DEN", "ATL", "DTW", "MSP", "BOS", "IAD", "PHL", "LAS", "PHX", "CLT", "MIA", "HNL", "ANC", "SAN", "PDX", "SLC"],
+
+  "pairs_per_run": 2,
+  "verify_return": true,
+  "monthly_call_budget": 240,
+  "deep_search": true,
+
+  "currency": "CAD",
+  "keep_per_search": 5,
+  "good_deal_margin": 0.05,
+  "stale_after_days": 30,
+  "site_dir": "site"
+}
